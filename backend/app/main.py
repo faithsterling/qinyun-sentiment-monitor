@@ -319,7 +319,8 @@ def logout(request: Request, db: Session = Depends(get_db)):
 
 @app.post("/api/auth/change-password")
 def change_password(payload: dict, request: Request, db: Session = Depends(get_db)):
-    user = request.state.user
+    # 中间件会话已关闭，必须在当前事务中重新绑定用户，否则密码修改不会持久化。
+    user = db.get(User, request.state.user.id)
     old_password = str(payload.get("old_password") or "")
     new_password = str(payload.get("new_password") or "")
     if not verify_password(old_password, user.password_hash):

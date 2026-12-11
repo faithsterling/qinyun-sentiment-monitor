@@ -101,10 +101,19 @@ with TestClient(app) as client:
     assert updated.status_code == 200, updated.text
     assert updated.json()["department"] == "品牌公关部"
     assert client.post("/api/auth/login", json={"username": phone, "password": "Aa1!test"}).status_code == 401
-    assert client.post("/api/auth/login", json={"username": phone, "password": "Bb2@demo"}).status_code == 200
+    changed_login = client.post("/api/auth/login", json={"username": phone, "password": "Bb2@demo"})
+    assert changed_login.status_code == 200
+    old_session_token = changed_login.json()["access_token"]
+    changed = client.post("/api/auth/change-password", json={"old_password": "Bb2@demo", "new_password": "Cc3#demo", "confirm": "Cc3#demo"}, headers={"Authorization": f"Bearer {old_session_token}"})
+    assert changed.status_code == 200, changed.text
+    new_session_token = changed.json()["access_token"]
+    assert client.post("/api/auth/login", json={"username": phone, "password": "Bb2@demo"}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": phone, "password": "Cc3#demo"}).status_code == 200
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {old_session_token}"}).status_code == 401
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {new_session_token}"}).status_code == 200
     switched = client.put(f"/api/users/{uid}/active", json={"active": False}, headers=auth)
     assert switched.status_code == 200
-    assert client.post("/api/auth/login", json={"username": phone, "password": "Bb2@demo"}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": phone, "password": "Cc3#demo"}).status_code == 401
 
 engine.dispose()
 DB_PATH.unlink(missing_ok=True)
