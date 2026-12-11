@@ -1,0 +1,62 @@
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sentiment}
+      POSTGRES_USER: ${POSTGRES_USER:-sentiment}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be configured}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sentiment} -d ${POSTGRES_DB:-sentiment}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sentiment}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sentiment}
+      DOUBAO_API_KEY: ${DOUBAO_API_KEY:?DOUBAO_API_KEY must be configured}
+      DOUBAO_MODEL_ID: ${DOUBAO_MODEL_ID:?DOUBAO_MODEL_ID must be configured}
+      DOUBAO_ENDPOINT: ${DOUBAO_ENDPOINT:-https://ark.cn-beijing.volces.com/api/v3/chat/completions}
+      MODEL_PROMPT_VERSION: ${MODEL_PROMPT_VERSION:-echo-preprocess-v2}
+      SHARK_ACCESS_TOKEN: ${SHARK_ACCESS_TOKEN:?SHARK_ACCESS_TOKEN must be configured}
+      GRAVITY_ACCESS_TOKEN: ${GRAVITY_ACCESS_TOKEN:?GRAVITY_ACCESS_TOKEN must be configured}
+      GRAVITY_ADAPTER_ENABLED: ${GRAVITY_ADAPTER_ENABLED:-false}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:?ADMIN_INITIAL_PASSWORD must be configured}
+      OPERATOR_INITIAL_PASSWORD: ${OPERATOR_INITIAL_PASSWORD:?OPERATOR_INITIAL_PASSWORD must be configured}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://yq.qinyunlian.com}
+      REPORT_OUTPUT_DIR: /app/report_output
+    volumes:
+      - report_output:/app/report_output
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  nginx:
+    build:
+      context: .
+      dockerfile: deploy/nginx.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-18080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  report_output:
